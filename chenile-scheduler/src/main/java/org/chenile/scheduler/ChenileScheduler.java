@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import org.chenile.base.exception.BadRequestException;
 import org.chenile.base.exception.ConfigurationException;
+import org.chenile.core.tenant.TenantScope;
 import org.chenile.scheduler.errorcodes.ErrorCodes;
 import org.chenile.trigger.TriggerHeaders;
 import org.chenile.trigger.TriggerService;
@@ -48,8 +49,14 @@ public class ChenileScheduler implements InitializingBean {
   /** Scheduler-context key for this node's instance: kept in memory, never persisted. */
   public static final String CONTEXT_KEY = "chenile.scheduler";
 
-  /** The only job data: the definition id. */
+  /** Job data: the definition id. */
   public static final String DEFINITION_ID = "chenile.scheduler.definition.id";
+
+  /**
+   * Job data: the definition's tenant, when it has one. With a database per tenant, the node that
+   * fires a stored schedule needs it to read the definition from that tenant's database.
+   */
+  public static final String TENANT = "chenile.scheduler.tenant";
 
   public static final String GROUP = "chenile-scheduler";
 
@@ -58,13 +65,16 @@ public class ChenileScheduler implements InitializingBean {
   private final Scheduler quartz;
   private final TriggerService triggers;
   private final Resource[] jsonResources;
+  private final TenantScope tenantScope;
   private final ObjectMapper mapper = new ObjectMapper();
   private final Map<String, SchedulerDefinition> definitions = new ConcurrentHashMap<>();
   private volatile Function<String, SchedulerDefinition> lookup = id -> null;
 
-  public ChenileScheduler(Scheduler quartz, TriggerService triggers, Resource[] jsonResources) {
+  public ChenileScheduler(
+      Scheduler quartz, TriggerService triggers, Resource[] jsonResources, TenantScope tenantScope) {
     this.quartz = quartz;
     this.triggers = triggers;
+    this.tenantScope = tenantScope;
     this.jsonResources = jsonResources == null ? new Resource[0] : jsonResources;
   }
 
@@ -104,6 +114,8 @@ public class ChenileScheduler implements InitializingBean {
               .usingJobData(DEFINITION_ID, definition.id)
               .withDescription(definition.description)
               .build();
+      if (definition.tenant != null && !definition.tenant.isBlank())
+        job.getJobDataMap().put(TENANT, definition.tenant);
       CronTrigger trigger =
           newTrigger()
               .withIdentity(definition.id, GROUP)
@@ -150,8 +162,16 @@ public class ChenileScheduler implements InitializingBean {
     this.lookup = lookup == null ? id -> null : lookup;
   }
 
-  /** Raises the definition's event. Called by {@link SchedulerJob} on the node Quartz picked. */
-  public void fire(String id, Date scheduledFireTime, Date fireTime) {
+  /**
+   * Raises the definition's event. Called by {@link SchedulerJob} on the node Quartz picked. The
+   * whole fire runs as the schedule's tenant (see {@link TenantScope}), so the database lookup and
+   * the trigger reach that tenant's database even though the Quartz thread has no tenant.
+   */
+  public void fire(String id, String tenant, Date scheduledFireTime, Date fireTime) {
+    tenantScope.run(tenant, () -> fireAsTenant(id, scheduledFireTime, fireTime));
+  }
+
+  private void fireAsTenant(String id, Date scheduledFireTime, Date fireTime) {
     SchedulerDefinition definition = lookup.apply(id);
     if (definition == null) definition = definitions.get(id);
     if (definition == null) {

@@ -1,5 +1,6 @@
 package org.chenile.configuration.scheduler;
 
+import org.chenile.core.tenant.TenantScope;
 import org.chenile.scheduler.ChenileScheduler;
 import org.chenile.trigger.TriggerService;
 import org.quartz.Scheduler;
@@ -22,7 +23,8 @@ public class ChenileSchedulerConfiguration {
   public ChenileScheduler chenileScheduler(
       Scheduler quartzScheduler,
       TriggerService triggerService,
-      @Value("${chenile.scheduler.json.package:}") Resource[] scheduleResources) {
-    return new ChenileScheduler(quartzScheduler, triggerService, scheduleResources);
+      @Value("${chenile.scheduler.json.package:}") Resource[] scheduleResources,
+      TenantScope tenantScope) {
+    return new ChenileScheduler(quartzScheduler, triggerService, scheduleResources, tenantScope);
   }
 }

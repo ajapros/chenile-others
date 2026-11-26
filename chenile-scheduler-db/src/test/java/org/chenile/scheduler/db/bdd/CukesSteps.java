@@ -54,11 +54,12 @@ public class CukesSteps {
     assertEquals(cron, ((CronTrigger) triggers.get(0)).getCronExpression());
   }
 
-  @Then("Quartz stores only the schedule id in the job data")
-  public void jobData() throws Exception {
+  @Then("Quartz stores only the schedule id and tenant {string} in the job data")
+  public void jobData(String tenant) throws Exception {
     var data = quartz.getJobDetail(new JobKey(id(), ChenileScheduler.GROUP)).getJobDataMap();
-    assertEquals(Set.of(ChenileScheduler.DEFINITION_ID), data.keySet());
+    assertEquals(Set.of(ChenileScheduler.DEFINITION_ID, ChenileScheduler.TENANT), data.keySet());
     assertEquals(id(), data.getString(ChenileScheduler.DEFINITION_ID));
+    assertEquals(tenant, data.getString(ChenileScheduler.TENANT));
   }
 
   @Then("the scheduler fires the saved schedule as tenant {string}")

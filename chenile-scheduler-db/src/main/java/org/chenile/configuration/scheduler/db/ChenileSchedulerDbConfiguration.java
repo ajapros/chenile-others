@@ -1,6 +1,8 @@
 package org.chenile.configuration.scheduler.db;
 
 import org.chenile.configuration.scheduler.db.controller.ScheduleController;
+import org.chenile.core.tenant.TenantScope;
+import org.chenile.core.tenant.TenantSupplier;
 import org.chenile.scheduler.ChenileScheduler;
 import org.chenile.scheduler.db.ScheduleService;
 import org.chenile.scheduler.db.SchedulerDefinitionRepository;
@@ -18,7 +20,10 @@ import org.springframework.context.annotation.Import;
 public class ChenileSchedulerDbConfiguration {
   @Bean(name = {"_scheduleService_", "scheduleService"})
   public ScheduleService scheduleService(
-      SchedulerDefinitionRepository repository, ChenileScheduler chenileScheduler) {
-    return new ScheduleService(repository, chenileScheduler);
+      SchedulerDefinitionRepository repository,
+      ChenileScheduler chenileScheduler,
+      TenantSupplier tenantSupplier,
+      TenantScope tenantScope) {
+    return new ScheduleService(repository, chenileScheduler, tenantSupplier, tenantScope);
   }
 }

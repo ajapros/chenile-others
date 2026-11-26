@@ -17,7 +17,7 @@ Feature: Manage database schedules through the Chenile service controller
     And the REST response key "createdBy" is "scheduler-admin"
     And the REST response key "timezone" is "UTC"
     And Quartz has scheduled the saved schedule with cron "0 0 0 1 1 ? 2099"
-    And Quartz stores only the schedule id in the job data
+    And Quartz stores only the schedule id and tenant "alpha" in the job data
     And the scheduler fires the saved schedule as tenant "alpha"
     When I GET a REST request to URL "/schedule/${id}"
     Then success is true

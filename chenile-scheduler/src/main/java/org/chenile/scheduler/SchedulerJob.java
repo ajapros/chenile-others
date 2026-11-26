@@ -7,8 +7,8 @@ import org.quartz.JobExecutionException;
 import org.quartz.SchedulerException;
 
 /**
- * The only Quartz job type. Its job data holds just the definition id, so it is safe for a
- * clustered JDBC job store; it finds this node's {@link ChenileScheduler} in the Quartz scheduler
+ * The only Quartz job type. Its job data holds just the definition id and tenant (plain strings), so
+ * it is safe for a clustered JDBC job store; it finds this node's {@link ChenileScheduler} in the Quartz scheduler
  * context.
  */
 @DisallowConcurrentExecution
@@ -21,6 +21,7 @@ public class SchedulerJob implements Job {
         throw new JobExecutionException("No ChenileScheduler registered on this node");
       chenileScheduler.fire(
           context.getMergedJobDataMap().getString(ChenileScheduler.DEFINITION_ID),
+          context.getMergedJobDataMap().getString(ChenileScheduler.TENANT),
           context.getScheduledFireTime(),
           context.getFireTime());
     } catch (SchedulerException e) {

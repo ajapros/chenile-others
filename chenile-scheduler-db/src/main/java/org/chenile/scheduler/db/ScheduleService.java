@@ -1,12 +1,16 @@
 package org.chenile.scheduler.db;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.chenile.base.exception.BadRequestException;
 import org.chenile.base.exception.ConfigurationException;
 import org.chenile.base.exception.NotFoundException;
 import org.chenile.core.context.ContextContainer;
+import org.chenile.core.tenant.TenantScope;
+import org.chenile.core.tenant.TenantSupplier;
 import org.chenile.scheduler.ChenileScheduler;
 import org.chenile.scheduler.SchedulerDefinition;
 import org.chenile.scheduler.errorcodes.ErrorCodes;
@@ -20,21 +24,44 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * step: a change is scheduled after its transaction commits. At startup every stored schedule is
  * scheduled, and the scheduler is told to read definitions from the database when they fire, so
  * that a schedule saved on one node fires correctly on another.
+ *
+ * <p>With a database per tenant the stored schedules are loaded tenant by tenant ({@link
+ * TenantSupplier}, {@link TenantScope}); without tenants (one database, or no
+ * multi-datasource-utils) they are loaded once.
  */
 public class ScheduleService implements SmartInitializingSingleton {
   private final SchedulerDefinitionRepository repository;
   private final ChenileScheduler scheduler;
+  private final TenantSupplier tenantSupplier;
+  private final TenantScope tenantScope;
 
-  public ScheduleService(SchedulerDefinitionRepository repository, ChenileScheduler scheduler) {
+  public ScheduleService(
+      SchedulerDefinitionRepository repository,
+      ChenileScheduler scheduler,
+      TenantSupplier tenantSupplier,
+      TenantScope tenantScope) {
     this.repository = repository;
     this.scheduler = scheduler;
+    this.tenantSupplier = tenantSupplier;
+    this.tenantScope = tenantScope;
   }
 
   @Override
   public void afterSingletonsInstantiated() {
+    // ChenileScheduler calls this while running as the schedule's tenant, so it reads that tenant's
+    // database.
     scheduler.lookUpDefinitionsWith(
         id -> repository.findById(id).map(this::toDefinition).orElse(null));
+    Set<String> loaded = new HashSet<>();
+    List<String> tenants = tenantSupplier.tenants();
+    if (tenants.isEmpty()) loadStoredSchedules(loaded);
+    else for (String tenant : tenants) tenantScope.run(tenant, () -> loadStoredSchedules(loaded));
+  }
+
+  /** Schedules the current database's rows; an id already defined in JSON or code fails startup. */
+  private void loadStoredSchedules(Set<String> loaded) {
     for (SchedulerDefinitionEntity entity : repository.findAll()) {
+      if (!loaded.add(entity.id)) continue; // one shared database listed under several tenants
       if (scheduler.definition(entity.id) != null)
         throw new ConfigurationException(
             String.valueOf(ErrorCodes.DUPLICATE_SCHEDULE_ID.getSubError()),
